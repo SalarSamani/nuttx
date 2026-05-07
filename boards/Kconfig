@@ -2292,6 +2292,12 @@ config ARCH_BOARD_QEMU_RV_VIRT
 		This is the board configuration for the port of NuttX to the
 		QEMU RV32 Virt board. This board features the QEMU RV32 CPU.
 
+config ARCH_BOARD_SUPER_IBEX
+    bool "Super Ibex simple_system"
+    depends on ARCH_CHIP_IBEX
+    ---help---
+        The Ibex simple_system Verilator simulator.
+
 config ARCH_BOARD_JH7110_STAR64
 	bool "PINE64 Star64"
 	depends on ARCH_CHIP_JH7110
@@ -3848,6 +3854,7 @@ config ARCH_BOARD
 	default "mps3-an547"                   if ARCH_BOARD_MPS3_AN547
 	default "rv32m1-vega"                  if ARCH_BOARD_RV32M1_VEGA
 	default "rv-virt"                      if ARCH_BOARD_QEMU_RV_VIRT
+	default "super-ibex"                   if ARCH_BOARD_SUPER_IBEX
 	default "star64"                       if ARCH_BOARD_JH7110_STAR64
 	default "canmv230"                     if ARCH_BOARD_K230_CANMV
 	default "ox64"                         if ARCH_BOARD_BL808_OX64
@@ -4889,6 +4896,9 @@ source "boards/risc-v/rv32m1/rv32m1-vega/Kconfig"
 endif
 if ARCH_BOARD_QEMU_RV_VIRT
 source "boards/risc-v/qemu-rv/rv-virt/Kconfig"
+endif
+if ARCH_BOARD_SUPER_IBEX
+source "boards/risc-v/ibex/super-ibex/Kconfig"
 endif
 if ARCH_BOARD_JH7110_STAR64
 source "boards/risc-v/jh7110/star64/Kconfig"

@@ -1,0 +1,31 @@
+include $(TOPDIR)/.config
+include $(TOPDIR)/tools/Config.mk
+include $(TOPDIR)/arch/risc-v/src/common/Toolchain.defs
+
+LDSCRIPT = ld.script
+
+ARCHSCRIPT += $(BOARD_DIR)$(DELIM)scripts$(DELIM)$(LDSCRIPT)
+
+ARCHPICFLAGS = -fpic
+
+CROSSDEV = riscv64-unknown-elf-
+ARCHCPUFLAGS = -march=rv32imc_zicsr -mabi=ilp32 -mcmodel=medany
+
+ARCHCFLAGS  += -fno-common -ffunction-sections -fdata-sections
+ARCHCXXFLAGS += -fno-common -ffunction-sections -fdata-sections
+ARCHWARNINGS = -Wall -Wstrict-prototypes -Wshadow -Wundef
+ARCHOPTIMIZATION = -Os -g
+
+CFLAGS := $(ARCHCFLAGS) $(ARCHOPTIMIZATION) $(ARCHCPUFLAGS) \
+          $(ARCHINCLUDES) $(ARCHDEFINES) $(EXTRAFLAGS)
+
+CPICFLAGS = $(ARCHPICFLAGS) $(CFLAGS)
+
+CXXFLAGS := $(ARCHCXXFLAGS) $(ARCHOPTIMIZATION) $(ARCHCPUFLAGS) \
+            $(ARCHXXINCLUDES) $(ARCHDEFINES) $(EXTRAFLAGS)
+
+CXXPICFLAGS = $(ARCHPICFLAGS) $(CXXFLAGS)
+
+CPPFLAGS := $(ARCHINCLUDES) $(ARCHDEFINES) $(EXTRAFLAGS)
+
+AFLAGS += $(CFLAGS) -D__ASSEMBLY__
