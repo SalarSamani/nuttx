@@ -1,0 +1,12 @@
+include $(TOPDIR)/arch/risc-v/src/common/Make.defs
+
+HEAD_ASRC = ibex_head.S
+
+CHIP_ASRCS = ibex_trap_vec.S
+
+CHIP_CSRCS  = ibex_start.c
+CHIP_CSRCS += ibex_irq.c
+CHIP_CSRCS += ibex_irq_dispatch.c
+CHIP_CSRCS += ibex_serial.c
+CHIP_CSRCS += ibex_lowputc.c
+CHIP_CSRCS += ibex_timerisr.c
