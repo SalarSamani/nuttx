@@ -1,1 +1,8 @@
 comment "Ibex Configuration Options"
+
+config IBEX_TIMER_FREQ
+	int "Ibex timer base frequency (Hz)"
+	default 50000000
+	help
+	  Counts per second of the Ibex simple_system mtime block at
+	  0x30000. Default 50 MHz matches the simulator clock.

@@ -16,11 +16,12 @@ extern void ibex_trap_vec(void);   /* 256-byte aligned trampoline */
 void up_irqinitialize(void)
 {
 
-  /* Ibex hardware masks the low 8 bits of mtvec for the M-mode
-   * exception PC, so mtvec MUST be 256-byte aligned. The common
-   * __trap_vec is only aligned to 64 bytes, so we point mtvec at our
-   * 256-byte-aligned ibex_trap_vec trampoline (see ibex_trap_vec.S),
-   * which immediately jumps to __trap_vec.
+  /* This Ibex variant hard-wires mtvec to vectored mode (mtvec[1:0] is
+   * forced to 2'b01 on every CSR write -- see ibex_cs_registers.sv).
+   * On an M-mode IRQ the core jumps to {mtvec[31:8], 8'h00} + cause*4,
+   * so mtvec MUST be 256-byte aligned and there must be a real jump
+   * instruction at every cause slot. ibex_trap_vec is that table; each
+   * slot routes to the common NuttX __trap_vec.
    */
 
   WRITE_CSR(CSR_MTVEC, (uintptr_t)ibex_trap_vec);
@@ -42,16 +43,38 @@ void up_irqinitialize(void)
 
 void up_disable_irq(int irq)
 {
-  /* No external IRQs. */
-
-  (void)irq;
+  if (irq == RISCV_IRQ_MTIMER)
+    {
+      __asm__ __volatile__(
+        "csrrc x0, mie, %0"
+        :
+        : "r"(MIE_MTIE));
+    }
+  else if (irq == RISCV_IRQ_MSOFT)
+    {
+      __asm__ __volatile__(
+        "csrrc x0, mie, %0"
+        :
+        : "r"(MIE_MSIE));
+    }
 }
 
 void up_enable_irq(int irq)
 {
-  /* No external IRQs. */
-
-  (void)irq;
+  if (irq == RISCV_IRQ_MTIMER)
+    {
+      __asm__ __volatile__(
+        "csrrs x0, mie, %0"
+        :
+        : "r"(MIE_MTIE));
+    }
+  else if (irq == RISCV_IRQ_MSOFT)
+    {
+      __asm__ __volatile__(
+        "csrrs x0, mie, %0"
+        :
+        : "r"(MIE_MSIE));
+    }
 }
 
 /****************************************************************************
