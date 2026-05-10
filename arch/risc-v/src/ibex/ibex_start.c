@@ -44,12 +44,6 @@ void ibex_start(void)
       riscv_lowputc(*p);
     }
 
-  /* Do NOT call up_irqinitialize() here. nx_start() calls it via
-   * up_initialize() at the right point. Calling it early enables MIE
-   * before kernel handlers exist and can crash on a pending IRQ.
-   * Matches qemu-rv/fe310 pattern.
-   */
-
   up_irqinitialize();
 
   nx_start();
