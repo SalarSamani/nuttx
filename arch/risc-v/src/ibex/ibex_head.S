@@ -5,7 +5,22 @@
 #include <nuttx/config.h>
 #include "chip.h"
 
-    .section .text.start, "ax"
+/* Vector table at 0x100000 (boot_addr_i).
+ * Ibex resets to {boot_addr_i[31:8], 8'h80}, i.e. offset 0x80 within this
+ * section.  Fill the first 0x80 bytes with the default exception handler,
+ * then place the reset jump at exactly offset 0x80.
+ */
+    .section .vectors, "ax", @progbits
+    .option  norvc
+    .org     0x00
+    .rept    32
+    jal      x0, __start          /* default handler for all 32 slots */
+    .endr
+    /* offset 0x80 — the Ibex reset vector */
+    .org     0x80
+    jal      x0, __start
+
+    .section .text.start, "ax", @progbits
     .global  __start
     .global  _start
     .type    __start, @function

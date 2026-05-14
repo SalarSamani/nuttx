@@ -4,9 +4,15 @@ HEAD_ASRC = ibex_head.S
 
 CHIP_ASRCS = ibex_trap_vec.S
 
-CHIP_CSRCS  = ibex_start.c
+CHIP_CSRCS  = ibex_boot.c
 CHIP_CSRCS += ibex_irq.c
 CHIP_CSRCS += ibex_irq_dispatch.c
 CHIP_CSRCS += ibex_serial.c
 CHIP_CSRCS += ibex_lowputc.c
 CHIP_CSRCS += ibex_timerisr.c
+
+ifeq ($(CONFIG_BUILD_KERNEL),y)
+CHIP_CSRCS += ibex_mm_init.c
+CHIP_CSRCS += ibex_allocateheap.c
+CHIP_CSRCS += ibex_disk.c
+endif

@@ -8,7 +8,15 @@ MEMORY
 
 SECTIONS
 {
-    .text 0x00100080 : ALIGN(4)
+    /* Vector table at the RAM origin (boot_addr_i = 0x100000).
+     * Ibex fetches its reset vector from offset 0x80 within this section.
+     */
+    .vectors 0x00100000 :
+    {
+        KEEP(*(.vectors))
+    } > ram
+
+    .text : ALIGN(4)
     {
         _stext = .;
         KEEP(*(.text.start))

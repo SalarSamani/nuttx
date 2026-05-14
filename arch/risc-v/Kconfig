@@ -310,6 +310,13 @@ config ARCH_CHIP_IBEX
     select ARCH_RV32
     select ARCH_RV_ISA_M
     select ARCH_RV_ISA_C
+    select ARCH_HAVE_MMU
+    select ARCH_HAVE_S_MODE
+    select ARCH_HAVE_ADDRENV
+    select ARCH_MMU_TYPE_SV32
+    select ARCH_NEED_ADDRENV_MAPPING
+    select ARCH_HAVE_TEXT_HEAP if BUILD_KERNEL
+    select ARCH_HAVE_DATA_HEAP if BUILD_KERNEL
     ---help---
         lowRISC Ibex core in the simple_system simulator.
 

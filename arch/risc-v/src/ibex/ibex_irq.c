@@ -15,65 +15,47 @@ extern void ibex_trap_vec(void);   /* 256-byte aligned trampoline */
 
 void up_irqinitialize(void)
 {
-
-  /* This Ibex variant hard-wires mtvec to vectored mode (mtvec[1:0] is
-   * forced to 2'b01 on every CSR write -- see ibex_cs_registers.sv).
-   * On an M-mode IRQ the core jumps to {mtvec[31:8], 8'h00} + cause*4,
-   * so mtvec MUST be 256-byte aligned and there must be a real jump
-   * instruction at every cause slot. ibex_trap_vec is that table; each
-   * slot routes to the common NuttX __trap_vec.
+  /* In S-mode CSR_TVEC = stvec, which accepts direct mode (bits[1:0]=0).
+   * In M-mode CSR_TVEC = mtvec. Ibex hardware-forces mtvec[1:0]=01
+   * (vectored), so a direct-mode handler breaks: cause-7 timer jumps to
+   * __trap_vec+0x1c (garbage). Use the 256-byte ibex_trap_vec table whose
+   * per-cause slots each 'j __trap_vec'.
    */
 
-  WRITE_CSR(CSR_MTVEC, (uintptr_t)ibex_trap_vec);
-
-  /* Attach the synchronous-exception handlers (ecall_M for syscalls,
-   * riscv_exception for misaligned/illegal/etc.). Without this, the
-   * first ecall (from sched_unlock) traps with no handler and spins.
-   * Matches the qemu-rv / fe310 pattern.
-   */
+#ifdef CONFIG_ARCH_USE_S_MODE
+  WRITE_CSR(CSR_TVEC, (uintptr_t)__trap_vec);
+#else
+  WRITE_CSR(CSR_TVEC, (uintptr_t)ibex_trap_vec);
+#endif
 
   riscv_exception_attach();
-
 
 #ifndef CONFIG_SUPPRESS_INTERRUPTS
   up_irq_enable();
 #endif
-
 }
 
 void up_disable_irq(int irq)
 {
-  if (irq == RISCV_IRQ_MTIMER)
+  if (irq == RISCV_IRQ_TIMER)
     {
-      __asm__ __volatile__(
-        "csrrc x0, mie, %0"
-        :
-        : "r"(MIE_MTIE));
+      CLEAR_CSR(CSR_IE, IE_TIE);
     }
-  else if (irq == RISCV_IRQ_MSOFT)
+  else if (irq == RISCV_IRQ_SOFT)
     {
-      __asm__ __volatile__(
-        "csrrc x0, mie, %0"
-        :
-        : "r"(MIE_MSIE));
+      CLEAR_CSR(CSR_IE, IE_SIE);
     }
 }
 
 void up_enable_irq(int irq)
 {
-  if (irq == RISCV_IRQ_MTIMER)
+  if (irq == RISCV_IRQ_TIMER)
     {
-      __asm__ __volatile__(
-        "csrrs x0, mie, %0"
-        :
-        : "r"(MIE_MTIE));
+      SET_CSR(CSR_IE, IE_TIE);
     }
-  else if (irq == RISCV_IRQ_MSOFT)
+  else if (irq == RISCV_IRQ_SOFT)
     {
-      __asm__ __volatile__(
-        "csrrs x0, mie, %0"
-        :
-        : "r"(MIE_MSIE));
+      SET_CSR(CSR_IE, IE_SIE);
     }
 }
 
@@ -89,8 +71,6 @@ void up_enable_irq(int irq)
 irqstate_t up_irq_enable(void)
 {
   irqstate_t oldstat;
-
-  /* Read and set machine-mode global interrupt enable in mstatus. */
 
   oldstat = READ_AND_SET_CSR(CSR_STATUS, STATUS_IE);
   return oldstat;
