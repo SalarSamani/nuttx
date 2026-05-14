@@ -130,12 +130,12 @@ void up_timer_initialize(void)
 
   /* Hook the ISR. */
 
-  irq_attach(RISCV_IRQ_MTIMER, ibex_timerisr, NULL);
+  irq_attach(RISCV_IRQ_TIMER, ibex_timerisr, NULL);
 
   /* Open the per-source mask. The global mask was opened by
    * up_irqinitialize at the end of Part 1.
    */
 
-  up_enable_irq(RISCV_IRQ_MTIMER);
+  up_enable_irq(RISCV_IRQ_TIMER);
 }
 

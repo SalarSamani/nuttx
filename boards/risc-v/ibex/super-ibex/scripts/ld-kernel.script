@@ -1,0 +1,123 @@
+/****************************************************************************
+ * boards/risc-v/ibex/super-ibex/scripts/ld-kernel.script
+ ****************************************************************************/
+
+OUTPUT_ARCH("riscv")
+ENTRY(__start)
+
+MEMORY
+{
+    /* kflash starts at 0x00100000: the RAM base (boot_addr_i).
+     * Ibex resets to {boot_addr_i[31:8], 8'h80} = 0x00100080.
+     * The .vectors section fills 0x100000..0x1000ff; actual code follows.
+     */
+    kflash (rx)  : ORIGIN = 0x00100000, LENGTH = 512K
+    ksram  (rwx) : ORIGIN = 0x00180000, LENGTH = 256K
+    pgram  (rwx) : ORIGIN = 0x001C0000, LENGTH = 256K
+}
+
+SECTIONS
+{
+    /* Discard RISC-V attribute and note sections so the ELF has only
+     * PT_LOAD segments and the simulator's --meminit=ram loader does
+     * not skip a segment.
+     */
+    /DISCARD/ :
+    {
+        *(.riscv.attributes)
+        *(.note.*)
+        *(.gnu_stack)
+        *(.eh_frame)
+    }
+
+    /* Vector table at 0x100000 (boot_addr_i).
+     * Ibex resets to offset 0x80 within this section.
+     */
+    .vectors :
+    {
+        KEEP(*(.vectors))
+    } > kflash
+
+    .text :
+    {
+        _stext = ABSOLUTE(.);
+        *(.text.start)
+        *(.text)
+        *(.text.*)
+        *(.gnu.warning)
+        *(.stub)
+        *(.glue_7)
+        *(.glue_7t)
+        *(.jcr)
+
+        *(.gnu.linkonce.t.*)
+        *(.init)
+        *(.fini)
+        _etext = ABSOLUTE(.);
+    } > kflash
+
+    .rodata :
+    {
+        _srodata = ABSOLUTE(.);
+        *(.rodata)
+        *(.rodata.*)
+        *(.gnu.linkonce.r.*)
+        _erodata = ABSOLUTE(.);
+    } > kflash
+
+    .data :
+    {
+        _eronly = LOADADDR(.data);
+        _sdata = ABSOLUTE(.);
+        *(.data)
+        *(.data.*)
+        *(.sdata)
+        *(.sdata.*)
+        *(.gnu.linkonce.d.*)
+        *(.gnu.linkonce.s.*)
+        CONSTRUCTORS
+        . = ALIGN(4);
+        _edata = ABSOLUTE(.);
+    } > ksram AT > kflash
+
+    PROVIDE(__global_pointer$ = _sdata + ((_edata - _sdata) / 2));
+
+    .bss :
+    {
+        _sbss = ABSOLUTE(.);
+        *(.bss)
+        *(.bss.*)
+        *(.sbss)
+        *(.sbss.*)
+        *(.scommon)
+        *(.gnu.linkonce.b.*)
+        *(.gnu.linkonce.sb.*)
+        *(COMMON)
+    } > ksram
+
+    /* Page tables. ALIGN 4 KiB so each page table is a single
+     * SV32 physical page. NOLOAD because we populate them at run-time;
+     * no need to put zeros for them in the kernel image.
+     */
+    .pgtables (NOLOAD) : ALIGN(0x1000)
+    {
+        *(.pgtables)
+        . = ALIGN(4);
+    } > ksram
+
+    _ebss = ABSOLUTE(.);
+
+    /* Stabs debugging sections (unused but quiet some warnings).    */
+    .stab            0 : { *(.stab) }
+    .stabstr         0 : { *(.stabstr) }
+    .stab.excl       0 : { *(.stab.excl) }
+    .stab.exclstr    0 : { *(.stab.exclstr) }
+    .stab.index      0 : { *(.stab.index) }
+    .stab.indexstr   0 : { *(.stab.indexstr) }
+    .comment         0 : { *(.comment) }
+    .debug_abbrev    0 : { *(.debug_abbrev) }
+    .debug_info      0 : { *(.debug_info) }
+    .debug_line      0 : { *(.debug_line) }
+    .debug_pubnames  0 : { *(.debug_pubnames) }
+    .debug_aranges   0 : { *(.debug_aranges) }
+}
