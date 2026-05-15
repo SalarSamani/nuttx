@@ -38,8 +38,8 @@
 #define PGT_L1_VBASE    PGT_L1_PBASE     /* identity-mapped */
 #define PGT_L2_VBASE    PGT_L2_PBASE
 
-#define PGT_L1_SIZE     (1024)           /* 4 GiB at megapage granularity */
-#define PGT_L2_SIZE     (1024)           /* 4 MiB at page granularity */
+#define PGT_L1_SIZE     (1024 * 1)           /* 4 GiB at megapage granularity */
+#define PGT_L2_SIZE     (1024 * 8)           /* 4 MiB at page granularity */
 
 #define SLAB_COUNT      (sizeof(m_l2_pgtable) / RV_MMU_PAGE_SIZE)
 
@@ -65,7 +65,7 @@ typedef struct pgalloc_slab_s pgalloc_slab_t;
  ****************************************************************************/
 
 static size_t m_l1_pgtable[PGT_L1_SIZE] locate_data(".pgtables");
-static size_t m_l2_pgtable[PGT_L2_SIZE * 2] locate_data(".pgtables");
+static size_t m_l2_pgtable[PGT_L2_SIZE] locate_data(".pgtables");
 
 /* Kernel mappings (exported for addrenv to compare against). */
 uintptr_t g_kernel_mappings  = PGT_L1_VBASE;

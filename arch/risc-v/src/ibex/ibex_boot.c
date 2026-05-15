@@ -58,7 +58,7 @@ void ibex_start_s(int mhartid)
    * not stvec.
    */
 
-  WRITE_CSR(CSR_STVEC, (uintptr_t)__trap_vec);
+  WRITE_CSR(CSR_STVEC, ((uintptr_t)ibex_trap_vec) | 0x1 /* vector mode */);
 
   /* Build kernel page tables and enable the MMU. */
 
@@ -130,9 +130,13 @@ void ibex_start(int mhartid)
 
   WRITE_CSR(CSR_MEPC, (uintptr_t)ibex_start_s);
 
-  /* Pass mhartid in a0 (already in a0 — call convention). */
-
-  __asm__ volatile("mret");
+  /* Pass mhartid in a0 (already in a0 — call convention) and call mret */
+  register uintptr_t a0_reg asm("a0") = 0;
+  __asm__ volatile(
+    "mret"
+    :
+    : "r"(a0_reg)
+    : "memory");
 
   /* Not reached. */
   for (; ; );
