@@ -322,7 +322,9 @@ void weak_function riscv_soc_initialize(void);
 /* Low level serial output **************************************************/
 
 void riscv_lowputc(char ch);
+int  riscv_lowgetc(void);
 void riscv_lowputs(const char *str);
+void riscv_lowputhex(uintptr_t val);
 
 #ifdef USE_SERIALDRIVER
 void riscv_serialinit(void);

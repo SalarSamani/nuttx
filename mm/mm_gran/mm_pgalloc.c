@@ -31,9 +31,15 @@
 #include <nuttx/mm/gran.h>
 #include <nuttx/pgalloc.h>
 
+#ifdef CONFIG_ARCH_MMU_TYPE_SUPERSV32
+#  include "riscv_mmu.h"
+#endif
+
 #include "mm_gran/mm_gran.h"
 
 #ifdef CONFIG_MM_PGALLOC
+
+#ifndef CONFIG_ARCH_MMU_TYPE_SUPERSV32
 
 /****************************************************************************
  * Pre-processor Definitions
@@ -223,5 +229,49 @@ void mm_pginfo(FAR struct pginfo_s *info)
   info->nfree  = graninfo.nfree;
   info->mxfree = graninfo.mxfree;
 }
+
+#else /* CONFIG_ARCH_MMU_TYPE_SUPERSV32 */
+
+/* SuperSV32 build: the standard mm_pg* API forwards to the variable-page-
+ * size buddy allocator in arch/risc-v/src/ibex/ibex_pgalloc.c with a fixed
+ * 4 KiB page size.  Variable-size users call super_mm_pgalloc directly.
+ */
+
+void mm_pginitialize(FAR void *heap_start, size_t heap_size)
+{
+  super_mm_pginitialize((uintptr_t)heap_start, heap_size);
+}
+
+void mm_pgreserve(uintptr_t start, size_t size)
+{
+  (void)start;
+  (void)size;
+}
+
+uintptr_t mm_pgalloc(unsigned int npages)
+{
+  return super_mm_pgalloc(RV_MMU_4K_PAGE_SIZE, npages);
+}
+
+uintptr_t mm_pgalloc_align(unsigned int npages, unsigned int align)
+{
+  (void)align;
+  return super_mm_pgalloc(RV_MMU_4K_PAGE_SIZE, npages);
+}
+
+void mm_pgfree(uintptr_t paddr, unsigned int npages)
+{
+  super_mm_pgfree(paddr, RV_MMU_4K_PAGE_SIZE, npages);
+}
+
+void mm_pginfo(FAR struct pginfo_s *info)
+{
+  DEBUGASSERT(info != NULL);
+  info->ntotal = 0;
+  info->nfree  = 0;
+  info->mxfree = 0;
+}
+
+#endif /* CONFIG_ARCH_MMU_TYPE_SUPERSV32 */
 
 #endif /* CONFIG_MM_PGALLOC */

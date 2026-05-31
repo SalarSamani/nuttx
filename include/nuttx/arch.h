@@ -2836,6 +2836,7 @@ void up_putc(int ch);
 
 #ifdef CONFIG_ARCH_LOWPUTC
 void up_lowputc(int ch);
+void up_lowputs(const char *str);
 #endif
 
 /****************************************************************************

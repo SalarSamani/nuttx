@@ -84,12 +84,18 @@ do { \
 #  define ARCH_PGT_MAX_LEVELS (3)
 #elif CONFIG_ARCH_MMU_TYPE_SV32
 #  define ARCH_PGT_MAX_LEVELS (2)
+#elif CONFIG_ARCH_MMU_TYPE_SUPERSV32
+#  define ARCH_PGT_MAX_LEVELS (3)
 #endif
 
 /* Amount of static page tables allocated for an address environment */
 
 #ifdef CONFIG_ARCH_ADDRENV
+#ifdef CONFIG_ARCH_MMU_TYPE_SUPERSV32
+#  define ARCH_SPGTS          (ARCH_PGT_MAX_LEVELS - 2)
+#else // CONFIG_ARCH_MMU_TYPE_SV32 or CONFIG_ARCH_MMU_TYPE_SV39
 #  define ARCH_SPGTS          (ARCH_PGT_MAX_LEVELS - 1)
+#endif
 #endif
 
 /****************************************************************************
@@ -120,6 +126,25 @@ do { \
  *   which gives access to 2MB of memory. This is plenty for many tasks.
  */
 
+#if defined(CONFIG_ARCH_MMU_TYPE_SUPERSV32)
+struct arch_addrenv_s
+{
+  uintptr_t spgtables[ARCH_SPGTS];
+
+  uintptr_t textvbase;
+  uintptr_t datavbase;
+  uintptr_t heapvbase;
+  size_t    heapsize;
+
+  uintptr_t satp;
+  uintptr_t l1pte[16];
+
+  /* Page table page counts (256B pages from the pool). */
+
+  unsigned int ptl2_count;  /* L2 pages allocated (one per unique l1vpn) */
+  unsigned int ptl3_count;  /* L3 pages allocated (one per unique l0vpn) */
+};
+#else // CONFIG_ARCH_MMU_TYPE_SV32 or CONFIG_ARCH_MMU_TYPE_SV39
 struct arch_addrenv_s
 {
   /* Physical addresses of the static page tables (levels N-1) here, these
@@ -139,6 +164,7 @@ struct arch_addrenv_s
 
   uintptr_t satp;
 };
+#endif /* CONFIG_ARCH_MMU_TYPE_SUPERSV32 */
 
 typedef struct arch_addrenv_s arch_addrenv_t;
 #endif /* __ASSEMBLY__ */

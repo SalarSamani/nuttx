@@ -31,6 +31,9 @@ CSRCS += mm_grantable.c mm_granfree.c mm_granalloc.c mm_granreserve.c
 
 ifeq ($(CONFIG_MM_PGALLOC),y)
 CSRCS += mm_pgalloc.c
+ifeq ($(CONFIG_ARCH_MMU_TYPE_SUPERSV32),y)
+CFLAGS += -I$(TOPDIR)/arch/risc-v/src/common
+endif
 endif
 
 # Add the granule directory to the build

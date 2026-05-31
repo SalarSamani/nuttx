@@ -243,6 +243,18 @@ static void libelf_elfsize(FAR struct mod_loadinfo_s *loadinfo, bool alloc)
 
   loadinfo->textsize = textsize;
   loadinfo->datasize = datasize;
+
+  {
+    char b[80]; int n=0; const char *h="0123456789abcdef";
+    uint32_t v;
+    #define PX(label,val) do { const char *l=(label); while(*l) b[n++]=*l++; \
+      v=(uint32_t)(val); for(int k=28;k>=0;k-=4) b[n++]=h[(v>>k)&0xf]; \
+      b[n++]=' '; } while(0)
+    PX("elfsize: text=",textsize); PX("data=",datasize);
+    PX("nsec=",loadinfo->ehdr.e_shnum);
+    b[n++]='\n'; b[n]=0; up_lowputs(b);
+    #undef PX
+  }
 }
 
 #ifdef CONFIG_LIBC_ELF_LOADTO_LMA
@@ -475,6 +487,7 @@ skipload:
 
           binfo("%d. %08lx->%08lx\n", i,
                 (unsigned long)shdr->sh_addr, (unsigned long)*pptr);
+
 
           /* Use offset to remember the original file address */
 

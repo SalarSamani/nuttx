@@ -106,6 +106,16 @@ extern "C"
 #define EXTERN extern
 #endif
 
+#ifdef CONFIG_ARCH_MMU_TYPE_SUPERSV32
+/* SuperSV32 variable-page-size buddy allocator.  Page sizes: 256, 4096,
+ * 65536, 1048576.  Implemented in arch/risc-v/src/ibex/ibex_pgalloc.c.
+ */
+
+void      super_mm_pginitialize(uintptr_t base, size_t size);
+uintptr_t super_mm_pgalloc(size_t pgsize, unsigned int npages);
+void      super_mm_pgfree(uintptr_t paddr, size_t pgsize, unsigned int npages);
+#endif
+
 /****************************************************************************
  * Name: mm_pginitialize
  *

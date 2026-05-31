@@ -1,2 +1,17 @@
 if ARCH_BOARD_SUPER_IBEX
+
+choice
+    prompt "Super-Ibex MMU variant"
+    default IBEX_MMU_SV32
+
+config IBEX_MMU_SV32
+    bool "Standard SV32"
+    select ARCH_MMU_TYPE_SV32
+
+config IBEX_MMU_SUPERSV32
+    bool "SuperSV32 MMU"
+    select ARCH_MMU_TYPE_SUPERSV32
+
+endchoice
+
 endif

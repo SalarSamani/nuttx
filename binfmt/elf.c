@@ -106,28 +106,30 @@ static int elf_loadbinary(FAR struct binary_s *binp,
   libelf_dumploadinfo(&loadinfo);
   if (ret != 0)
     {
-      berr("Failed to initialize to load ELF program binary: %d\n", ret);
+      up_lowputs("elf: initialize failed\n");
       goto errout_with_init;
     }
 
   /* Load the program binary */
 
+  up_lowputs("elf: load_with_addrenv...\n");
   ret = libelf_load_with_addrenv(&loadinfo);
   libelf_dumploadinfo(&loadinfo);
   if (ret != 0)
     {
-      berr("Failed to load ELF program binary: %d\n", ret);
+      up_lowputs("elf: load_with_addrenv failed\n");
       goto errout_with_init;
     }
 
   /* Bind the program to the exported symbol table */
 
+  up_lowputs("elf: bind...\n");
   if (loadinfo.ehdr.e_type == ET_REL || loadinfo.gotindex >= 0)
     {
       ret = libelf_bind(&binp->mod, &loadinfo, exports, nexports);
       if (ret != 0)
         {
-          berr("Failed to bind symbols program binary: %d\n", ret);
+          up_lowputs("elf: bind failed\n");
           goto errout_with_load;
         }
 

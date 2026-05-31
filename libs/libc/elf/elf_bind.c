@@ -40,6 +40,7 @@
 #include "libc.h"
 #include "elf/elf.h"
 
+
 /****************************************************************************
  * Pre-processor Definitions
  ****************************************************************************/
@@ -551,16 +552,6 @@ static int libelf_relocateadd(FAR struct module_s *modp,
                            exports, nexports);
           if (ret < 0)
             {
-              /* The special error -ESRCH is returned only in one condition:
-               * The symbol has no name.
-               *
-               * There are a few relocations for a few architectures that do
-               * no depend upon a named symbol.  We don't know if that is the
-               * case here, but we will use a NULL symbol pointer to indicate
-               * that case to up_relocate().  That function can then do what
-               * is best.
-               */
-
               if (ret == -ESRCH)
                 {
                   berr("ERROR: Section %d reloc %d: "

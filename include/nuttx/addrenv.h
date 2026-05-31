@@ -115,9 +115,20 @@
  */
 
 #ifdef CONFIG_BUILD_KERNEL
+#  if defined(CONFIG_IBEX_MMU_SUPERSV32)
+/* Super-Sv32 supports 256B pages. The reserve only needs to hold
+ * struct addrenv_reserve_s (two pointers = 8 bytes), so a single 256B page
+ * is plenty. Using 256B (instead of MM_PGSIZE=4096) keeps the .data start in
+ * the 256B-page region of the VA, which is the whole point of this MMU port
+ * (smallest pages = least memory). See create_region in ibex_addrenv.c.
+ */
+
+#    define ARCH_DATA_RESERVE_SIZE 256
+#  else
 /* use MM_PGSIZE to unify among all archs for now */
 
-#  define ARCH_DATA_RESERVE_SIZE CONFIG_MM_PGSIZE
+#    define ARCH_DATA_RESERVE_SIZE CONFIG_MM_PGSIZE
+#  endif
 #else
 #  define ARCH_DATA_RESERVE_SIZE 0
 #endif

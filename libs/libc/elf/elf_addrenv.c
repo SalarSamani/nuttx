@@ -108,7 +108,6 @@ int libelf_addrenv_alloc(FAR struct mod_loadinfo_s *loadinfo,
   ret = up_addrenv_create(textsize, datasize, heapsize, addrenv);
   if (ret < 0)
     {
-      berr("ERROR: up_addrenv_create failed: %d\n", ret);
       goto errout_with_addrenv;
     }
 

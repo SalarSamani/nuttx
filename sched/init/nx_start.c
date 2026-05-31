@@ -755,6 +755,7 @@ void nx_start(void)
 
   sched_trace_end();
   sched_unlock();
+  up_lowputs("nx_start: sched_unlock() done, entering idle loop\n");
 
   /* The IDLE Loop **********************************************************/
 

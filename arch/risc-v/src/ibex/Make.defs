@@ -16,3 +16,20 @@ CHIP_CSRCS += ibex_mm_init.c
 CHIP_CSRCS += ibex_allocateheap.c
 CHIP_CSRCS += ibex_disk.c
 endif
+
+ifeq ($(CONFIG_IBEX_MMU_SUPERSV32),y)
+CHIP_CSRCS += ibex_mmu.c
+CHIP_CSRCS += ibex_addrenv.c
+CHIP_CSRCS += ibex_addrenv_perms.c
+CHIP_CSRCS += ibex_pgalloc.c
+
+ifeq ($(CONFIG_ARCH_USE_MMU),y)
+CMN_CSRCS  := $(filter-out riscv_mmu.c,$(CMN_CSRCS))
+endif
+
+ifeq ($(CONFIG_ARCH_ADDRENV),y)
+CMN_CSRCS  := $(filter-out riscv_addrenv.c riscv_pgalloc.c \
+                riscv_addrenv_perms.c riscv_addrenv_utils.c \
+                riscv_addrenv_shm.c riscv_addrenv_pgmap.c,$(CMN_CSRCS))
+endif
+endif

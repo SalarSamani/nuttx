@@ -23,20 +23,25 @@
 
 #include <arch/board/board_memorymap.h>
 
-/* Kernel heap: from the end of BSS to the start of the page pool.
+/* Kernel heap: from the top of the idle stack to the top of the ksram VMA.
  *
- * In our ld-kernel.script:
- *   _ebss = end of .bss + .pgtables, inside ksram
- *   PGPOOL_START = 0x001C0000, the bottom of pgram
- *
- * The kernel heap lives in whatever ksram space is left after
- * .data + .bss + .pgtables — i.e. from _ebss up to the top of ksram.
+ * Both __stack_top and __ksram_vma_end are VMA symbols (0x08040000 range),
+ * exported by ld-kernel-supersv32.script.  Using PA-based bounds (e.g.
+ * KSRAM_START + KSRAM_SIZE = 0x00160000) against a VMA start symbol causes
+ * the size to wrap around to ~4 GB, making kmm_malloc hand out pointers that
+ * alias the page pool (0x08060000+ → PA 0x00160000+) and corrupt user pages.
  */
 
-extern uint8_t _ebss[];     /* from linker script */
+extern uint8_t __stack_top[];     /* from linker script: VMA top of idle stack */
+extern uint8_t __ksram_vma_end[]; /* from linker script: VMA top of ksram window */
 
-#define KHEAP_START  ((uintptr_t)_ebss)
-#define KHEAP_END    (KSRAM_START + KSRAM_SIZE)
+/* Both symbols are VMAs (0x08040000 range), so the subtraction is valid.
+ * Heap starts after the statically-allocated idle stack (__stack_top) and
+ * ends at the top of the ksram kernel VMA window.
+ */
+
+#define KHEAP_START  ((uintptr_t)__stack_top)
+#define KHEAP_END    ((uintptr_t)__ksram_vma_end)
 
 void up_allocate_kheap(void **heap_start, size_t *heap_size)
 {

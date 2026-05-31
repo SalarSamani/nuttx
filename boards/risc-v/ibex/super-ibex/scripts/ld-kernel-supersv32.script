@@ -1,0 +1,281 @@
+/****************************************************************************
+ * boards/risc-v/ibex/super-ibex/scripts/ld-kernel-supersv32.script
+ ****************************************************************************/
+
+OUTPUT_ARCH("riscv")
+ENTRY(_start)
+
+MEMORY
+{
+    kflash (rx)  : ORIGIN = 0x00100000, LENGTH = 256K
+    ksram  (rwx) : ORIGIN = 0x00140000, LENGTH = 128K
+    pgram  (rwx) : ORIGIN = 0x00160000, LENGTH = 640K
+}
+
+/* Kernel VMA windows (see ibex_head.S l0_table, lin0=8 sub-chunk):
+ *   kflash  VA 0x08000000..0x0803FFFF -> PA 0x00100000..0x0013FFFF
+ *   ksram   VA 0x08040000..0x0805FFFF -> PA 0x00140000..0x0015FFFF
+ *   pgram   VA 0x08060000..0x080FFFFF -> PA 0x00160000..0x001FFFFF
+ */
+
+BOOT_VMA   = ORIGIN(kflash);
+BOOT_LMA   = ORIGIN(kflash);
+
+KVMA_OFFSET      = 0x07F00000;
+KERNEL_VMA_FLASH = 0x08000000;
+KERNEL_VMA_SRAM  = 0x08040000;
+KERNEL_VMA_PGRAM = 0x08060000;
+
+ALIGNMENT  = 0x100;
+
+SECTIONS
+{
+    /* Discard RISC-V attribute and note sections so the ELF has only
+     * PT_LOAD segments and the simulator's --meminit=ram loader does
+     * not skip a segment.
+     */
+
+    /DISCARD/ :
+    {
+        *(.riscv.attributes)
+        *(.note.*)
+        *(.gnu_stack)
+        *(.eh_frame)
+    }
+
+    .vectors ALIGN(BOOT_VMA, ALIGNMENT) :
+        AT(ALIGN(BOOT_LMA, ALIGNMENT))
+    {
+        . = ALIGN(ALIGNMENT);
+
+        KEEP(*(.vectors))
+        KEEP(*(.vectors.*))
+
+        . = ALIGN(ALIGNMENT);
+    } > kflash
+
+    .boot.text ALIGN(ADDR(.vectors) + SIZEOF(.vectors), ALIGNMENT) :
+        AT(ALIGN(LOADADDR(.vectors) + SIZEOF(.vectors), ALIGNMENT))
+    {
+        . = ALIGN(ALIGNMENT);
+
+        KEEP(*ibex_head.o(.boot))
+        KEEP(*ibex_head.o(.boot.*))
+        KEEP(*ibex_head.o(.boot.text))
+        KEEP(*ibex_head.o(.boot.text.*))
+
+        . = ALIGN(ALIGNMENT);
+    } > kflash
+
+    .boot.rodata ALIGN(ADDR(.boot.text) + SIZEOF(.boot.text), ALIGNMENT) :
+        AT(ALIGN(LOADADDR(.boot.text) + SIZEOF(.boot.text), ALIGNMENT))
+    {
+        . = ALIGN(ALIGNMENT);
+
+        KEEP(*ibex_head.o(.boot.rodata))
+        KEEP(*ibex_head.o(.boot.rodata.*))
+
+        . = ALIGN(ALIGNMENT);
+    } > kflash
+
+    .boot.data ALIGN(ADDR(.boot.rodata) + SIZEOF(.boot.rodata), ALIGNMENT) :
+        AT(ALIGN(LOADADDR(.boot.rodata) + SIZEOF(.boot.rodata), ALIGNMENT))
+    {
+        . = ALIGN(ALIGNMENT);
+
+        KEEP(*ibex_head.o(.boot.data))
+        KEEP(*ibex_head.o(.boot.data.*))
+
+        . = ALIGN(ALIGNMENT);
+    } > kflash
+
+    .boot.bss ALIGN(ADDR(.boot.data) + SIZEOF(.boot.data), ALIGNMENT) :
+        AT(ALIGN(LOADADDR(.boot.data) + SIZEOF(.boot.data), ALIGNMENT))
+    {
+        . = ALIGN(ALIGNMENT);
+
+        KEEP(*ibex_head.o(.boot.bss))
+        KEEP(*ibex_head.o(.boot.bss.*))
+
+        . = ALIGN(ALIGNMENT);
+    } > kflash
+
+    /* Kernel text/rodata: VMA in KERNEL_VMA_FLASH window, LMA in kflash.
+     * Use "AT> kflash" so the linker tracks the LMA against the kflash
+     * region; the VMA lives in the virtual window and must not be checked
+     * against any physical region.
+     */
+
+    /* .text VMA = LMA + KVMA_OFFSET so the single 1MB kvma->kflash page
+     * is enough to address it.  The LMA is whatever address in kflash
+     * follows the boot sections.
+     */
+    .text (LOADADDR(.boot.bss) + SIZEOF(.boot.bss) + KVMA_OFFSET) :
+    {
+        . = ALIGN(ALIGNMENT);
+
+        _stext = ABSOLUTE(.);
+
+        *(.text)
+        *(.text.*)
+        *(.gnu.warning)
+        *(.stub)
+        *(.glue_7)
+        *(.glue_7t)
+        *(.jcr)
+        *(.gnu.linkonce.t.*)
+        *(.init)
+        *(.fini)
+
+        . = ALIGN(ALIGNMENT);
+
+        _etext = ABSOLUTE(.);
+    } AT> kflash
+
+    .rodata ALIGN(ADDR(.text) + SIZEOF(.text), ALIGNMENT) :
+    {
+        . = ALIGN(ALIGNMENT);
+
+        _srodata = ABSOLUTE(.);
+
+        *(.rodata)
+        *(.rodata.*)
+        *(.srodata)
+        *(.srodata.*)
+        *(.gnu.linkonce.r.*)
+
+        . = ALIGN(ALIGNMENT);
+
+        _erodata = ABSOLUTE(.);
+    } AT> kflash
+
+    /* Kernel data/bss/stack: VMA in KERNEL_VMA_SRAM window, LMA in kflash. */
+
+    .data KERNEL_VMA_SRAM :
+    {
+        . = ALIGN(ALIGNMENT);
+
+        _eronly = LOADADDR(.data);
+        _sdata  = ABSOLUTE(.);
+
+        *(.data)
+        *(.data.*)
+        *(.sdata)
+        *(.sdata.*)
+        *(.gnu.linkonce.d.*)
+        *(.gnu.linkonce.s.*)
+        CONSTRUCTORS
+
+        . = ALIGN(ALIGNMENT);
+
+        _edata = ABSOLUTE(.);
+    } AT> kflash
+
+    PROVIDE(__global_pointer$ = _sdata + ((_edata - _sdata) / 2));
+
+    .bss ALIGN(ADDR(.data) + SIZEOF(.data), ALIGNMENT) (NOLOAD) :
+    {
+        . = ALIGN(ALIGNMENT);
+
+        _sbss = ABSOLUTE(.);
+
+        *(.bss)
+        *(.bss.*)
+        *(.sbss)
+        *(.sbss.*)
+        *(.scommon)
+        *(.gnu.linkonce.b.*)
+        *(.gnu.linkonce.sb.*)
+        *(COMMON)
+
+        . = ALIGN(ALIGNMENT);
+
+        _ebss = ABSOLUTE(.);
+    } AT> ksram
+
+    .stack ALIGN(ADDR(.bss) + SIZEOF(.bss), ALIGNMENT) (NOLOAD) :
+    {
+        . = ALIGN(ALIGNMENT);
+
+        __stack_bottom = .;
+        . += 16K;
+        . = ALIGN(ALIGNMENT);
+        __stack_top = .;
+    } AT> ksram
+
+    /* Page tables: VMA in KERNEL_VMA_PGRAM window, LMA in pgram (NOLOAD,
+     * so the LMA assignment is informational — symbols only).
+     */
+
+    .pgtables KERNEL_VMA_PGRAM (NOLOAD) :
+    {
+        . = ALIGN(ALIGNMENT);
+
+        __pgtables_start = .;
+
+        KEEP(*(.pgtables))
+        KEEP(*(.pgtables.*))
+
+        . = ALIGN(ALIGNMENT);
+
+        __pgtables_end = .;
+    } AT> pgram
+
+    __boot_vma_start = ADDR(.vectors);
+    __boot_vma_end   = ADDR(.boot.bss) + SIZEOF(.boot.bss);
+
+    __boot_lma_start = LOADADDR(.vectors);
+    __boot_lma_end   = LOADADDR(.boot.bss) + SIZEOF(.boot.bss);
+
+    /* Physical addresses of .data destination and .bss range in ksram.
+     * Used by head.S BEFORE the MMU is enabled (the VMA symbols
+     * _sdata/_sbss/... point into the virtual SRAM window and are not
+     * yet mapped).  Layout assumption: .data sits at ORIGIN(ksram),
+     * immediately followed by .bss (matches the SECTIONS order).
+     */
+
+    _sdata_pma = ORIGIN(ksram);
+    _edata_pma = _sdata_pma + SIZEOF(.data);
+    _sbss_pma  = _edata_pma;
+    _ebss_pma  = _sbss_pma  + SIZEOF(.bss);
+
+    /* Per-region kernel VMA/LMA exports — cover the whole physical region,
+     * not just the linker-used portion.
+     */
+
+    __kflash_vma_start   = KERNEL_VMA_FLASH;
+    __kflash_vma_end     = KERNEL_VMA_FLASH + LENGTH(kflash);
+    __kflash_lma_start   = ORIGIN(kflash);
+
+    __ksram_vma_start    = KERNEL_VMA_SRAM;
+    __ksram_vma_end      = KERNEL_VMA_SRAM  + LENGTH(ksram);
+    __ksram_lma_start    = ORIGIN(ksram);
+
+    __pgtables_vma_start = KERNEL_VMA_PGRAM;
+    __pgtables_vma_end   = KERNEL_VMA_PGRAM + LENGTH(pgram);
+    __pgtables_lma_start = ORIGIN(pgram);
+
+    /* Runtime-footprint accounting (the linker's "Memory region usage"
+     * table only counts LMA, so NOLOAD sections in ksram/pgram appear as
+     * 0.  These symbols expose the actual runtime footprint so it can be
+     * inspected with `riscv64-unknown-elf-nm | grep _used`.
+     */
+
+    __ksram_used = SIZEOF(.data) + SIZEOF(.bss) + SIZEOF(.stack);
+    __pgram_used = SIZEOF(.pgtables);
+
+    /* Stabs debugging sections (unused but quiet some warnings).    */
+
+    .stab            0 : { *(.stab) }
+    .stabstr         0 : { *(.stabstr) }
+    .stab.excl       0 : { *(.stab.excl) }
+    .stab.exclstr    0 : { *(.stab.exclstr) }
+    .stab.index      0 : { *(.stab.index) }
+    .stab.indexstr   0 : { *(.stab.indexstr) }
+    .comment         0 : { *(.comment) }
+    .debug_abbrev    0 : { *(.debug_abbrev) }
+    .debug_info      0 : { *(.debug_info) }
+    .debug_line      0 : { *(.debug_line) }
+    .debug_pubnames  0 : { *(.debug_pubnames) }
+    .debug_aranges   0 : { *(.debug_aranges) }
+}

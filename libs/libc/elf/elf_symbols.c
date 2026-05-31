@@ -36,6 +36,7 @@
 #include <nuttx/symtab.h>
 #include <nuttx/lib/elf.h>
 
+
 #include "libc.h"
 #include "elf/elf.h"
 
@@ -372,13 +373,6 @@ int libelf_symvalue(FAR struct module_s *modp,
         ret = libelf_symname(loadinfo, sym, sh_offset);
         if (ret < 0)
           {
-            /* There are a few relocations for a few architectures that do
-             * no depend upon a named symbol.  We don't know if that is the
-             * case here, but return and special error to the caller to
-             * indicate the nameless symbol.
-             */
-
-            berr("ERROR: SHN_UNDEF: Failed to get symbol name: %d\n", ret);
             return ret;
           }
 
@@ -416,8 +410,9 @@ int libelf_symvalue(FAR struct module_s *modp,
 
         if (symbol == NULL)
           {
-            berr("ERROR: SHN_UNDEF: Exported symbol \"%s\" not found\n",
-                 loadinfo->iobuffer);
+            up_lowputs("SHN_UNDEF not found: [");
+            up_lowputs((FAR const char *)loadinfo->iobuffer);
+            up_lowputs("]\n");
             return -ENOENT;
           }
 

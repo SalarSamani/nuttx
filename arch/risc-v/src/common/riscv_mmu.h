@@ -92,6 +92,18 @@
 
 /* Modes, for RV32 only 1 is valid, for RV64 1-7 and 10-15 are reserved */
 
+#ifdef CONFIG_ARCH_MMU_TYPE_SUPERSV32
+
+#define L1VPN(virt_addr)        ((virt_addr >> 28) & 0xF)
+#define L0VPN(virt_addr)        ((virt_addr >> 24) & 0xF)
+#define EXP3VPN(virt_addr)      ((virt_addr >> 20) & 0xF)
+#define EXP2VPN(virt_addr)      ((virt_addr >> 16) & 0xF)
+#define EXP1VPN(virt_addr)      ((virt_addr >> 12) & 0xF)
+#define EXP0VPN(virt_addr)      ((virt_addr >> 8) & 0xF)
+#define PAGE_OFFSET(virt_addr)  (virt_addr & 0xFF)
+
+#endif /* CONFIG_ARCH_MMU_TYPE_SUPERSV32 */
+
 #define SATP_MODE_BARE          (0ul)
 #define SATP_MODE_SV32          (1ul)
 #define SATP_MODE_SV39          (8ul)
@@ -132,7 +144,7 @@
  * - 10-bit VPN width
  */
 
-#elif CONFIG_ARCH_MMU_TYPE_SV32
+#elif defined(CONFIG_ARCH_MMU_TYPE_SV32)
 #define RV_MMU_PPN_WIDTH        22
 #define RV_MMU_ASID_WIDTH       9
 #define RV_MMU_MODE_WIDTH       1
@@ -147,11 +159,141 @@
 #define RV_MMU_SECTION_ALIGN        (RV_MMU_L1_PAGE_SIZE)
 #define RV_MMU_SECTION_ALIGN_MASK   (RV_MMU_SECTION_ALIGN - 1)
 
+#elif defined(CONFIG_ARCH_MMU_TYPE_SUPERSV32)
+#define RV_MMU_PT_LEVELS              ARCH_PGT_MAX_LEVELS // 3
+
+#define RV_MMU_PAGE_TABLE_SIZE        64
+#define RV_MMU_PTE_COUNT_PER_TABLE    16
+
+#define RV_MMU_LINEAR1_WIDTH          4
+#define RV_MMU_LINEAR0_WIDTH          4
+#define RV_MMU_EXP_WIDTH              4
+#define RV_MMU_EXP_COUNT              4
+
+#define RV_MMU_BASE_OFFSET_WIDTH      8
+#define RV_MMU_256B_OFFSET_WIDTH      8
+#define RV_MMU_4K_OFFSET_WIDTH        12
+#define RV_MMU_64K_OFFSET_WIDTH       16
+#define RV_MMU_1M_OFFSET_WIDTH        20
+
+#define RV_MMU_BASE_PAGE_SIZE         (1 << RV_MMU_BASE_OFFSET_WIDTH)     /* 256B */  
+#define RV_MMU_256B_PAGE_SIZE         (1 << RV_MMU_256B_OFFSET_WIDTH)     /* 256B */
+#define RV_MMU_4K_PAGE_SIZE           (1 << RV_MMU_4K_OFFSET_WIDTH)       /* 4K */
+#define RV_MMU_64K_PAGE_SIZE          (1 << RV_MMU_64K_OFFSET_WIDTH)      /* 64K */
+#define RV_MMU_1M_PAGE_SIZE           (1 << RV_MMU_1M_OFFSET_WIDTH)       /* 1M */
+
+/* L2 table base (held in an L1 PTE) is 256B-aligned: keep bits [31:8].
+ * L3 table base (held in an L2 PTE) is 64B-aligned: keep bits [31:6].
+ * The hardware PTW derives the L3 base with pte_base_addr_64() = {pte[31:6]},
+ * so the L2 sub-table offsets (i*64) live in bits [7:6] and MUST be preserved
+ * when software reads an L2 PTE back to find its L3 page.
+ */
+
+#define TABLE_BASE_MASK         (~(RV_MMU_256B_PAGE_SIZE - 1U))
+#define L3_BASE_MASK            (~(RV_MMU_PAGE_TABLE_SIZE - 1U))
+
 #else
 #error "Unsupported RISC-V MMU implementation selected"
-#endif
+#endif /* CONFIG_ARCH_MMU_TYPE_* */
 #endif /* CONFIG_ARCH_HAVE_MMU */
 
+#ifdef CONFIG_ARCH_MMU_TYPE_SUPERSV32
+
+static inline void write_l1pte(unsigned int n, uintptr_t val)
+{
+  switch (n)
+    {
+      case 0:  __asm__ volatile("csrw 0x5C0, %0" :: "r"(val)); break;
+      case 1:  __asm__ volatile("csrw 0x5C1, %0" :: "r"(val)); break;
+      case 2:  __asm__ volatile("csrw 0x5C2, %0" :: "r"(val)); break;
+      case 3:  __asm__ volatile("csrw 0x5C3, %0" :: "r"(val)); break;
+      case 4:  __asm__ volatile("csrw 0x5C4, %0" :: "r"(val)); break;
+      case 5:  __asm__ volatile("csrw 0x5C5, %0" :: "r"(val)); break;
+      case 6:  __asm__ volatile("csrw 0x5C6, %0" :: "r"(val)); break;
+      case 7:  __asm__ volatile("csrw 0x5C7, %0" :: "r"(val)); break;
+      case 8:  __asm__ volatile("csrw 0x5C8, %0" :: "r"(val)); break;
+      case 9:  __asm__ volatile("csrw 0x5C9, %0" :: "r"(val)); break;
+      case 10: __asm__ volatile("csrw 0x5CA, %0" :: "r"(val)); break;
+      case 11: __asm__ volatile("csrw 0x5CB, %0" :: "r"(val)); break;
+      case 12: __asm__ volatile("csrw 0x5CC, %0" :: "r"(val)); break;
+      case 13: __asm__ volatile("csrw 0x5CD, %0" :: "r"(val)); break;
+      case 14: __asm__ volatile("csrw 0x5CE, %0" :: "r"(val)); break;
+      case 15: __asm__ volatile("csrw 0x5CF, %0" :: "r"(val)); break;
+      default: break;
+    }
+}
+
+static inline uintptr_t read_l1pte(unsigned int n)
+{
+  uintptr_t val = 0;
+
+  switch (n)
+    {
+      case 0:  __asm__ volatile("csrr %0, 0x5C0" : "=r"(val)); break;
+      case 1:  __asm__ volatile("csrr %0, 0x5C1" : "=r"(val)); break;
+      case 2:  __asm__ volatile("csrr %0, 0x5C2" : "=r"(val)); break;
+      case 3:  __asm__ volatile("csrr %0, 0x5C3" : "=r"(val)); break;
+      case 4:  __asm__ volatile("csrr %0, 0x5C4" : "=r"(val)); break;
+      case 5:  __asm__ volatile("csrr %0, 0x5C5" : "=r"(val)); break;
+      case 6:  __asm__ volatile("csrr %0, 0x5C6" : "=r"(val)); break;
+      case 7:  __asm__ volatile("csrr %0, 0x5C7" : "=r"(val)); break;
+      case 8:  __asm__ volatile("csrr %0, 0x5C8" : "=r"(val)); break;
+      case 9:  __asm__ volatile("csrr %0, 0x5C9" : "=r"(val)); break;
+      case 10: __asm__ volatile("csrr %0, 0x5CA" : "=r"(val)); break;
+      case 11: __asm__ volatile("csrr %0, 0x5CB" : "=r"(val)); break;
+      case 12: __asm__ volatile("csrr %0, 0x5CC" : "=r"(val)); break;
+      case 13: __asm__ volatile("csrr %0, 0x5CD" : "=r"(val)); break;
+      case 14: __asm__ volatile("csrr %0, 0x5CE" : "=r"(val)); break;
+      case 15: __asm__ volatile("csrr %0, 0x5CF" : "=r"(val)); break;
+      default: break;
+    }
+
+  return val;
+}
+
+/* Highest non-zero exp nibble selects the page size for this vaddr. */
+
+static inline uint32_t exp_selector(uintptr_t vaddr)
+{
+  if (EXP3VPN(vaddr))      return 3;
+  else if (EXP2VPN(vaddr)) return 2;
+  else if (EXP1VPN(vaddr)) return 1;
+  else                     return 0;
+}
+
+static inline uintptr_t exp_vpn_part(uintptr_t vaddr)
+{
+  switch (exp_selector(vaddr))
+    {
+      case 3:  return EXP3VPN(vaddr);
+      case 2:  return EXP2VPN(vaddr);
+      case 1:  return EXP1VPN(vaddr);
+      default: return EXP0VPN(vaddr);
+    }
+}
+
+static inline size_t page_size_for_vaddr(uintptr_t vaddr)
+{
+  switch (exp_selector(vaddr))
+    {
+      case 3:  return RV_MMU_1M_PAGE_SIZE;
+      case 2:  return RV_MMU_64K_PAGE_SIZE;
+      case 1:  return RV_MMU_4K_PAGE_SIZE;
+      default: return RV_MMU_256B_PAGE_SIZE;
+    }
+}
+
+/* SuperSV32 page-table helpers. The root is the 16 L1 PTE CSRs, snapshotted
+ * in addrenv->l1pte[]; both decode the level from vaddr internally.
+ */
+
+struct arch_addrenv_s;
+
+void mmu_ln_setentry(struct arch_addrenv_s *addrenv, uintptr_t paddr,
+                     uintptr_t vaddr, uint64_t mmuflags);
+
+uintptr_t mmu_ln_getentry(struct arch_addrenv_s *addrenv, uintptr_t vaddr);
+#else
 /* Supervisor Address Translation and Protection (satp) */
 
 #define SATP_PPN_SHIFT          (0)
@@ -505,5 +647,7 @@ void mmu_ln_map_region(uint32_t ptlevel, uintptr_t lnvaddr, uintptr_t paddr,
  ****************************************************************************/
 
 size_t mmu_get_region_size(uint32_t ptlevel);
+
+#endif /* CONFIG_ARCH_MMU_TYPE_SUPERSV32 */
 
 #endif /* ___ARCH_RISC_V_SRC_COMMON_RISCV_MMU_H_ */

@@ -14,9 +14,9 @@
  *
  * Inside the 1 MiB of RAM we split:
  *
- *   kflash   0x00100000 - 0x0017FFFF   512 KiB   kernel text + rodata
- *   ksram    0x00180000 - 0x001BFFFF   256 KiB   kernel data + bss + pgtables
- *   pgram    0x001C0000 - 0x001FFFFF   256 KiB   page pool (user pages)
+ *   kflash   0x00100000 - 0x0013FFFF   256 KiB   kernel text + rodata
+ *   ksram    0x00140000 - 0x0015FFFF   128 KiB   kernel data + bss
+ *   pgram    0x00160000 - 0x001FFFFF   640 KiB   page pool (user pages)
  *
  * "kflash" and "ksram" are the conventional names from rv-virt.
  * On Ibex everything is RAM, so kflash is just the read-only-ish
@@ -24,13 +24,13 @@
  */
 
 #define KFLASH_START   (0x00100000)
-#define KFLASH_SIZE    (512 * 1024)
+#define KFLASH_SIZE    (256 * 1024)
 
-#define KSRAM_START    (0x00180000)
-#define KSRAM_SIZE     (256 * 1024)
+#define KSRAM_START    (0x00140000)
+#define KSRAM_SIZE     (128 * 1024)
 
-#define PGPOOL_START   (0x001C0000)
-#define PGPOOL_SIZE    (256 * 1024)
+#define PGPOOL_START   (0x00160000)
+#define PGPOOL_SIZE    (640 * 1024)
 
 /* MMIO peripherals. */
 

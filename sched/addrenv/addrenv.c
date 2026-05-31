@@ -35,6 +35,7 @@
 #include <nuttx/sched.h>
 #include <nuttx/wqueue.h>
 
+
 #include "sched/sched.h"
 
 /****************************************************************************
@@ -136,10 +137,17 @@ int addrenv_switch(FAR struct tcb_s *tcb)
 
   if (!next)
     {
-      /* No... just return perhaps leaving a different address environment
-       * intact.
+#ifdef CONFIG_IBEX_MMU_SUPERSV32
+      /* Forget the current addrenv so the next switch into a user task always
+       * reselects its L1 CSRs (the CSRs themselves are left intact; the kernel
+       * stays mapped via L1 slot 0). Without this, g_addrenv bookkeeping can
+       * skip the reselect (curr==next) after a kernel thread ran.
        */
 
+      flags = spin_lock_irqsave_nopreempt(&g_addrenv_lock);
+      g_addrenv[this_cpu()] = NULL;
+      spin_unlock_irqrestore_nopreempt(&g_addrenv_lock, flags);
+#endif
       return OK;
     }
 
@@ -167,18 +175,6 @@ int addrenv_switch(FAR struct tcb_s *tcb)
 
       addrenv_take(next);
 
-      /* Instantiate the new address environment (removing the old
-       * environment in the process).  For the case of kernel threads,
-       * the old mappings will be removed and no new mappings will be
-       * instantiated.
-       */
-
-      ret = up_addrenv_select(&next->addrenv);
-      if (ret < 0)
-        {
-          berr("ERROR: up_addrenv_select failed: %d\n", ret);
-        }
-
       /* This is a safe spot to drop the current address environment */
 
       if (curr)
@@ -189,6 +185,15 @@ int addrenv_switch(FAR struct tcb_s *tcb)
       /* Save the new, current address environment group */
 
       g_addrenv[cpu] = next;
+    }
+
+  if (curr != next)
+    {
+      ret = up_addrenv_select(&next->addrenv);
+      if (ret < 0)
+        {
+          berr("ERROR: up_addrenv_select failed: %d\n", ret);
+        }
     }
 
   spin_unlock_irqrestore_nopreempt(&g_addrenv_lock, flags);

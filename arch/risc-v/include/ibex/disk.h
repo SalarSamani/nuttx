@@ -3,9 +3,20 @@
 
 #include <stdint.h>
 
-/* MMIO window — matches cfg_device_addr_base[Disk] in ibex_simple_system.sv. */
+/* MMIO window.
+ *
+ * Physical disk peripheral is at PA 0x00040000, but with the MMU on it is
+ * mapped into the IO window as a 256B page at VA 0x02000200 (see the
+ * exp0_table_io static mapping in ibex_head.S):
+ *
+ *     UART  VA 0x02000000 -> PA 0x00020000
+ *     Timer VA 0x02000100 -> PA 0x00030000
+ *     Disk  VA 0x02000200 -> PA 0x00040000
+ *
+ * The kernel runs translated, so it must use the virtual address.
+ */
 
-#define DISK_BASE          0x00040000
+#define DISK_BASE          0x02000200
 
 /* Register offsets. */
 

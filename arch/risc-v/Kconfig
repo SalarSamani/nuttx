@@ -313,7 +313,6 @@ config ARCH_CHIP_IBEX
     select ARCH_HAVE_MMU
     select ARCH_HAVE_S_MODE
     select ARCH_HAVE_ADDRENV
-    select ARCH_MMU_TYPE_SV32
     select ARCH_NEED_ADDRENV_MAPPING
     select ARCH_HAVE_TEXT_HEAP if BUILD_KERNEL
     select ARCH_HAVE_DATA_HEAP if BUILD_KERNEL
@@ -686,6 +685,11 @@ config ARCH_MMU_TYPE_SV39
 	select ARCH_HAVE_MMU
 
 config ARCH_MMU_TYPE_SV32
+	bool
+	default n
+	select ARCH_HAVE_MMU
+
+config ARCH_MMU_TYPE_SUPERSV32
 	bool
 	default n
 	select ARCH_HAVE_MMU

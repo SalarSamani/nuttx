@@ -14,7 +14,46 @@
 
 #include <arch/ibex/disk.h>
 
+
 #define MMIO32(a)  (*(volatile uint32_t *)(uintptr_t)(a))
+
+/* Physical RAM extent the disk peripheral can DMA into. */
+
+#define RAM_PBASE   (CONFIG_RAM_START)
+#define RAM_PEND    (CONFIG_RAM_START + CONFIG_RAM_SIZE)
+
+/* Kernel RAM is mapped at a single uniform offset (see ibex_mm_init.c):
+ *
+ *     kflash VA 0x08000000..0x0803FFFF -> PA 0x00100000..0x0013FFFF
+ *     ksram  VA 0x08040000..0x0805FFFF -> PA 0x00140000..0x0015FFFF
+ *     pgram  VA 0x08060000..0x080FFFFF -> PA 0x00160000..0x001FFFFF
+ *
+ * i.e. the whole 1 MiB of kernel RAM lives at VA = PA + KRAM_VA_OFFSET.
+ */
+
+#define KRAM_VBASE      (0x08000000)
+#define KRAM_VA_OFFSET  (KRAM_VBASE - CONFIG_RAM_START)
+
+/* Translate a buffer virtual address to the physical address the disk
+ * peripheral must DMA against. The peripheral works in PHYSICAL addresses;
+ * with the MMU on the filesystem hands us a kernel VA in the 0x08... window.
+ */
+
+static inline uintptr_t ibex_disk_pa(const void *buf)
+{
+  uintptr_t va = (uintptr_t)buf;
+
+  if (va >= KRAM_VBASE && va < KRAM_VBASE + CONFIG_RAM_SIZE)
+    {
+      return va - KRAM_VA_OFFSET;
+    }
+
+  /* Already physical (or an unexpected region): leave unchanged and let the
+   * bounds check below catch anything outside RAM.
+   */
+
+  return va;
+}
 
 struct ibex_disk_dev_s
 {
@@ -64,28 +103,28 @@ static ssize_t ibex_disk_read(FAR struct inode *inode,
                               blkcnt_t start_sector,
                               unsigned int nsectors)
 {
-  uint32_t status;
-  ssize_t  ret;
+  uint32_t  status;
+  ssize_t   ret;
+  uintptr_t pa;
 
   if (buf == NULL || nsectors == 0)
     {
       return -EINVAL;
     }
 
-  /* The peripheral DMAs into kernel-RAM addresses. Userspace buffers must
-   * be bounce-buffered, which happens automatically through the VFS upper
-   * layer because user processes call read() against the filesystem, not
-   * the raw block device. Kernel-side callers (the FS) hand us kernel
-   * buffers.
+  /* The peripheral DMAs against PHYSICAL addresses. With the MMU on, the
+   * filesystem hands us a virtual buffer; translate it to physical first.
    */
 
-  if ((uintptr_t)buf < 0x00100000u ||
-      (uintptr_t)buf >= 0x00200000u)
+  pa = ibex_disk_pa(buf);
+
+
+  if (pa < RAM_PBASE || pa >= RAM_PEND)
     {
       return -EFAULT;
     }
 
-  if (((uintptr_t)buf) & 0x3)
+  if (pa & 0x3)
     {
       return -EINVAL;       /* must be 4-byte aligned */
     }
@@ -95,7 +134,9 @@ static ssize_t ibex_disk_read(FAR struct inode *inode,
   MMIO32(DISK_SECTOR_LO) = (uint32_t)start_sector;
   MMIO32(DISK_SECTOR_HI) = 0u;
   MMIO32(DISK_COUNT)     = nsectors;
-  MMIO32(DISK_BUF_ADDR)  = (uint32_t)(uintptr_t)buf;
+  MMIO32(DISK_BUF_ADDR)  = (uint32_t)pa;
+
+  __asm__ volatile ("fence ow, ow" ::: "memory");
 
   MMIO32(DISK_CMD) = DISK_CMD_READ;
 
@@ -116,21 +157,23 @@ static ssize_t ibex_disk_write(FAR struct inode *inode,
                                blkcnt_t start_sector,
                                unsigned int nsectors)
 {
-  uint32_t status;
-  ssize_t  ret;
+  uint32_t  status;
+  ssize_t   ret;
+  uintptr_t pa;
 
   if (buf == NULL || nsectors == 0)
     {
       return -EINVAL;
     }
 
-  if ((uintptr_t)buf < 0x00100000u ||
-      (uintptr_t)buf >= 0x00200000u)
+  pa = ibex_disk_pa(buf);
+
+  if (pa < RAM_PBASE || pa >= RAM_PEND)
     {
       return -EFAULT;
     }
 
-  if (((uintptr_t)buf) & 0x3)
+  if (pa & 0x3)
     {
       return -EINVAL;
     }
@@ -140,8 +183,9 @@ static ssize_t ibex_disk_write(FAR struct inode *inode,
   MMIO32(DISK_SECTOR_LO) = (uint32_t)start_sector;
   MMIO32(DISK_SECTOR_HI) = 0u;
   MMIO32(DISK_COUNT)     = nsectors;
-  MMIO32(DISK_BUF_ADDR)  = (uint32_t)(uintptr_t)buf;
+  MMIO32(DISK_BUF_ADDR)  = (uint32_t)pa;
 
+  __asm__ volatile ("fence ow, ow" ::: "memory");
   MMIO32(DISK_CMD) = DISK_CMD_WRITE;
 
   do

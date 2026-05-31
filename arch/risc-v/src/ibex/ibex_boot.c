@@ -16,13 +16,13 @@
 
 #include "riscv_internal.h"
 #include "riscv_percpu.h"
+#include "ibex_mm_init.h"
 
 /* Forward decls. */
 
 extern void __trap_vec(void);
 extern void ibex_trap_vec(void);
 extern void nx_start(void);
-extern void ibex_mm_init(void);
 
 /* Part 1 already provides this in arch/risc-v/src/ibex/ibex_lowputc.c.
  * We just print a one-character marker so the log shows the privilege
@@ -62,7 +62,8 @@ void ibex_start_s(int mhartid)
 
   /* Build kernel page tables and enable the MMU. */
 
-  ibex_mm_init();
+  // ibex_mm_init();
+  riscv_lowputs("MMU initialized.\n");
 
   /* Now in S-mode with the MMU on. */
 
@@ -97,49 +98,15 @@ void ibex_start(int mhartid)
 {
 #ifdef CONFIG_BUILD_KERNEL
 
-  /* M-mode prologue: PMP, delegation, mret into S-mode. */
-
-  /* Disable MMU in M-mode (will be re-enabled in S-mode). */
-
-  WRITE_CSR(CSR_SATP, 0x0);
-
-  /* PMP entry 0: allow S/U access to the whole 4 GiB. Without this the
-   * first S-mode fetch faults.
+  /* ibex_head.S already ran in M-mode before calling us:
+   *   - delegation (medeleg/mideleg) is set up there
+   *   - mstatus.MPP was set to S-mode and mret was executed
+   *   - the MMU is already active
+   * We arrive here in S-mode; skip all M-mode CSR work and go straight
+   * to the S-mode entry point.
    */
-
-  // WRITE_CSR(CSR_PMPADDR0, 0xffffffffu);
-  // WRITE_CSR(CSR_PMPCFG0, 0x0f);          /* L=0, A=TOR, X=W=R=1 */
-
-  /* Delegate all S-mode-relevant exceptions and interrupts to S-mode.
-   * The hardware routes irq_timer_i -> mip.irq_s_timer when mideleg[5]=1,
-   * so the timer fires directly as an S-mode interrupt (no M-mode trampoline).
-   */
-
-  WRITE_CSR(CSR_MEDELEG, 0xffffu);
-  WRITE_CSR(CSR_MIDELEG,
-            (1u << 1) | (1u << 5) | (1u << 9));  /* SSIP, STIP, SEIP */
-
-  /* mstatus: set MPP = 01 (S-mode) so the upcoming mret drops us to S. */
-
-  uintptr_t ms = READ_CSR(CSR_MSTATUS);
-  ms &= ~MSTATUS_MPPM;     /* clear MPP[1:0] */
-  ms |= MSTATUS_MPPS;      /* MPP = 01b (S-mode) */
-  WRITE_CSR(CSR_MSTATUS, ms);
-
-  /* Set mepc to ibex_start_s. mret will jump there in S-mode. */
-
-  WRITE_CSR(CSR_MEPC, (uintptr_t)ibex_start_s);
-
-  /* Pass mhartid in a0 (already in a0 — call convention) and call mret */
-  register uintptr_t a0_reg asm("a0") = 0;
-  __asm__ volatile(
-    "mret"
-    :
-    : "r"(a0_reg)
-    : "memory");
-
-  /* Not reached. */
-  for (; ; );
+  riscv_lowputs("Booting in S-mode...\n");
+  ibex_start_s(mhartid);
 
 #else /* flat build */
 
