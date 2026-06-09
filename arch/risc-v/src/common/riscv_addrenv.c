@@ -74,6 +74,8 @@
 #include "pgalloc.h"
 #include "riscv_mmu.h"
 
+#include "riscv_internal.h"
+
 /****************************************************************************
  * Pre-processor Definitions
  ****************************************************************************/
@@ -98,6 +100,19 @@ static_assert((ARCH_ADDRENV_VBASE & RV_MMU_SECTION_ALIGN) == 0,
  ****************************************************************************/
 
 extern uintptr_t            g_kernel_mappings;
+
+/****************************************************************************
+ * Private Data
+ ****************************************************************************/
+
+#ifdef CONFIG_ARCH_CHIP_IBEX
+/* Number of final-level page table pages allocated by the most recent
+ * create_region() call. Used by up_addrenv_create() to report per-process
+ * page-table memory use.
+ */
+
+static int g_addrenv_lastptpages;
+#endif
 
 /****************************************************************************
  * Private Functions
@@ -249,6 +264,10 @@ static int create_region(arch_addrenv_t *addrenv, uintptr_t vaddr,
   ptprev    = riscv_pgvaddr(addrenv->spgtables[ARCH_SPGTS - 1]);
   ptlevel   = ARCH_SPGTS;
 
+#ifdef CONFIG_ARCH_CHIP_IBEX
+  g_addrenv_lastptpages = 0;
+#endif
+
   /* Create mappings for the lower level tables */
 
   map_spgtables(addrenv, vaddr);
@@ -278,6 +297,14 @@ static int create_region(arch_addrenv_t *addrenv, uintptr_t vaddr,
           /* This is then used to map the final level */
 
           riscv_pgwipe(paddr);
+
+#ifdef CONFIG_ARCH_CHIP_IBEX
+          /* Count the final-level (L2 for Sv32) page table page just
+           * allocated to map this region.
+           */
+
+          g_addrenv_lastptpages++;
+#endif
         }
 
       ptlast = riscv_pgvaddr(paddr);
@@ -381,6 +408,18 @@ int up_addrenv_create(size_t textsize, size_t datasize, size_t heapsize,
   uintptr_t textbase;
   uintptr_t database;
   uintptr_t heapbase;
+#ifdef CONFIG_ARCH_CHIP_IBEX
+  /* Per-section accounting: data pages mapped + final-level page-table
+   * pages allocated for each region.
+   */
+
+  struct
+  {
+    size_t reqsz;   /* requested/ELF size in bytes (before page rounding) */
+    int    pages;   /* 4K data pages mapped */
+    int    ptpages; /* final-level (L2) page-table pages allocated */
+  } rs, rt, rd, rh;
+#endif
 
   DEBUGASSERT(addrenv);
   DEBUGASSERT(MM_ISALIGNED(ARCH_ADDRENV_VBASE));
@@ -439,6 +478,10 @@ int up_addrenv_create(size_t textsize, size_t datasize, size_t heapsize,
       goto errout;
     }
 
+#ifdef CONFIG_ARCH_CHIP_IBEX
+  rs.reqsz = resvsize; rs.pages = ret; rs.ptpages = g_addrenv_lastptpages;
+#endif
+
   /* Map each region in turn */
 
   ret = create_region(addrenv, textbase, textsize, MMU_UTEXT_FLAGS);
@@ -449,6 +492,10 @@ int up_addrenv_create(size_t textsize, size_t datasize, size_t heapsize,
       goto errout;
     }
 
+#ifdef CONFIG_ARCH_CHIP_IBEX
+  rt.reqsz = textsize; rt.pages = ret; rt.ptpages = g_addrenv_lastptpages;
+#endif
+
   ret = create_region(addrenv, database, datasize, MMU_UDATA_FLAGS);
 
   if (ret < 0)
@@ -457,6 +504,10 @@ int up_addrenv_create(size_t textsize, size_t datasize, size_t heapsize,
       goto errout;
     }
 
+#ifdef CONFIG_ARCH_CHIP_IBEX
+  rd.reqsz = datasize; rd.pages = ret; rd.ptpages = g_addrenv_lastptpages;
+#endif
+
   ret = create_region(addrenv, heapbase, heapsize, MMU_UDATA_FLAGS);
 
   if (ret < 0)
@@ -464,6 +515,10 @@ int up_addrenv_create(size_t textsize, size_t datasize, size_t heapsize,
       berr("ERROR: Failed to create heap region: %d\n", ret);
       goto errout;
     }
+
+#ifdef CONFIG_ARCH_CHIP_IBEX
+  rh.reqsz = heapsize; rh.pages = ret; rh.ptpages = g_addrenv_lastptpages;
+#endif
 
   /* Save the heap base and initial size allocated. These will be needed when
    * the heap data structures are initialized.
@@ -488,6 +543,79 @@ int up_addrenv_create(size_t textsize, size_t datasize, size_t heapsize,
 
   UP_ISB();
   UP_DMB();
+
+#ifdef CONFIG_ARCH_CHIP_IBEX
+  /* Report physical memory used by this process: data pages per section and
+   * the page-table pages needed to map them. Sv32: 4K pages, L1 (static) +
+   * L2 (on-demand) tables, each table one 4K page.
+   */
+
+  {
+    int    datapt;
+    int    totalpt;
+    size_t databytes;
+    size_t ptbytes;
+
+    size_t reqbytes;
+
+    reqbytes  = rs.reqsz + rt.reqsz + rd.reqsz + rh.reqsz;
+    datapt    = rs.pages + rt.pages + rd.pages + rh.pages;
+    totalpt   = rs.ptpages + rt.ptpages + rd.ptpages + rh.ptpages +
+                ARCH_SPGTS;  /* + static L1 page table(s) */
+    databytes = (size_t)datapt << MM_PGSHIFT;
+    ptbytes   = (size_t)totalpt << MM_PGSHIFT;
+
+    riscv_lowputs("mmuse: section va         reqsz    pages ptpg phys\n");
+
+    riscv_lowputs("mmuse: resv  va=");  riscv_lowputhex(resvbase);
+    riscv_lowputs(" reqsz="); riscv_lowputhex(rs.reqsz);
+    riscv_lowputs(" pages="); riscv_lowputhex(rs.pages);
+    riscv_lowputs(" ptpg=");  riscv_lowputhex(rs.ptpages);
+    riscv_lowputs(" phys=");  riscv_lowputhex((size_t)rs.pages << MM_PGSHIFT);
+    riscv_lowputs("\n");
+
+    riscv_lowputs("mmuse: text  va=");  riscv_lowputhex(textbase);
+    riscv_lowputs(" reqsz="); riscv_lowputhex(rt.reqsz);
+    riscv_lowputs(" pages="); riscv_lowputhex(rt.pages);
+    riscv_lowputs(" ptpg=");  riscv_lowputhex(rt.ptpages);
+    riscv_lowputs(" phys=");  riscv_lowputhex((size_t)rt.pages << MM_PGSHIFT);
+    riscv_lowputs("\n");
+
+    riscv_lowputs("mmuse: data  va=");  riscv_lowputhex(database);
+    riscv_lowputs(" reqsz="); riscv_lowputhex(rd.reqsz);
+    riscv_lowputs(" pages="); riscv_lowputhex(rd.pages);
+    riscv_lowputs(" ptpg=");  riscv_lowputhex(rd.ptpages);
+    riscv_lowputs(" phys=");  riscv_lowputhex((size_t)rd.pages << MM_PGSHIFT);
+    riscv_lowputs("\n");
+
+    riscv_lowputs("mmuse: heap  va=");  riscv_lowputhex(heapbase);
+    riscv_lowputs(" reqsz="); riscv_lowputhex(rh.reqsz);
+    riscv_lowputs(" pages="); riscv_lowputhex(rh.pages);
+    riscv_lowputs(" ptpg=");  riscv_lowputhex(rh.ptpages);
+    riscv_lowputs(" phys=");  riscv_lowputhex((size_t)rh.pages << MM_PGSHIFT);
+    riscv_lowputs("\n");
+
+    riscv_lowputs("mmuse: total reqsz="); riscv_lowputhex(reqbytes);
+    riscv_lowputs(" datapages="); riscv_lowputhex(datapt);
+    riscv_lowputs(" databytes="); riscv_lowputhex(databytes);
+    riscv_lowputs(" ptpages=");   riscv_lowputhex(totalpt);
+    riscv_lowputs(" ptbytes=");   riscv_lowputhex(ptbytes);
+    riscv_lowputs(" phys=");      riscv_lowputhex(databytes + ptbytes);
+    riscv_lowputs("\n");
+
+    /* Page tables used by the MMU to translate this process. Sv32 has two
+     * levels: the static L1 root and the on-demand L2 tables. Each table is
+     * one 4K page.
+     */
+
+    riscv_lowputs("ptabs");
+    riscv_lowputs("  l1_pages="); riscv_lowputhex(ARCH_SPGTS);
+    riscv_lowputs(" l2_pages=");
+    riscv_lowputhex(rs.ptpages + rt.ptpages + rd.ptpages + rh.ptpages);
+    riscv_lowputs(" each=4K total="); riscv_lowputhex(ptbytes);
+    riscv_lowputs("\n");
+  }
+#endif
 
   return OK;
 

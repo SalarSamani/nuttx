@@ -14,6 +14,26 @@ void riscv_lowputc(char ch)
     (uint32_t)(uint8_t)ch;
 }
 
+void riscv_lowputs(const char *str)
+{
+  while (*str)
+    {
+      riscv_lowputc(*str++);
+    }
+}
+
+void riscv_lowputhex(uintptr_t val)
+{
+  int i;
+
+  for (i = (sizeof(uintptr_t) * 2) - 1; i >= 0; i--)
+    {
+      uint8_t nibble = (val >> (i * 4)) & 0xf;
+      char hex_char = (nibble < 10) ? ('0' + nibble) : ('A' + nibble - 10);
+      riscv_lowputc(hex_char);
+    }
+}
+
 int riscv_lowgetc(void)
 {
   uint32_t val =

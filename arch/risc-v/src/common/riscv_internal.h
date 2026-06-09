@@ -323,6 +323,7 @@ void weak_function riscv_soc_initialize(void);
 
 void riscv_lowputc(char ch);
 void riscv_lowputs(const char *str);
+void riscv_lowputhex(uintptr_t val);
 
 #ifdef USE_SERIALDRIVER
 void riscv_serialinit(void);

@@ -56,3 +56,18 @@ int board_app_initialize(uintptr_t arg)
 
   return 0;
 }
+
+#ifdef CONFIG_BOARDCTL_POWEROFF
+/* Halt the Ibex simulator by writing 1 to the sim-control halt register
+ * (0x00020008). Runs in kernel mode, where the I/O region is mapped, so a
+ * user app can stop the sim via boardctl(BOARDIOC_POWEROFF, 0).
+ */
+
+int board_power_off(int status)
+{
+  (void)status;
+  *(volatile unsigned int *)0x00020008 = 1;
+  for (; ; );
+  return 0;
+}
+#endif
