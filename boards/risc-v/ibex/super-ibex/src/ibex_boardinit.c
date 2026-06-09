@@ -42,6 +42,24 @@ void board_late_initialize(void)
 }
 #endif
 
+#ifdef CONFIG_BOARDCTL_POWEROFF
+int board_power_off(int status)
+{
+  /* Runs in supervisor mode, where the sim-ctrl I/O region is mapped
+   * (low 2 MB is identity-mapped kernel-only in ibex_head.S). Writing 1 to
+   * the sim-ctrl halt register stops the Ibex simple_system simulator.
+   * This is the kernel-mode path a user app reaches via
+   * boardctl(BOARDIOC_POWEROFF, 0).
+   */
+
+  (void)status;
+  *(volatile unsigned int *)0x00020008 = 1;  /* IBEX_SIM_CTRL_BASE + CTRL */
+
+  for (; ; );
+  return 0;
+}
+#endif
+
 int board_app_initialize(uintptr_t arg)
 {
 #ifdef CONFIG_NSH_ARCHINIT
